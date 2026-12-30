@@ -14,7 +14,7 @@
 
 # Terraform AWS Organizational Unit
 
-AWS Organizations organizational units keyed by name, under the root or under another unit.
+A whole tree of AWS Organizations organizational units in one call, keyed by path.
 
 [![CI](https://github.com/libre-devops/terraform-aws-organizational-unit/actions/workflows/ci.yml/badge.svg)](https://github.com/libre-devops/terraform-aws-organizational-unit/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/libre-devops/terraform-aws-organizational-unit?sort=semver&label=release)](https://github.com/libre-devops/terraform-aws-organizational-unit/releases/latest)
@@ -29,18 +29,29 @@ An organizational unit (OU) groups the accounts of an organisation. An account s
 in the root, and a policy attached to an OU applies to every account and OU below it, which is what
 OUs are for.
 
-One call makes the OUs of one parent. `parent_id` is the organisation's root or another OU, and the
-key of the `organizational_units` map is the OU's name. To nest a level deeper, call the module again
-with an id of the first call:
+One call builds the tree. The key of `organizational_units` is the OU's path, the names from the top
+down with a slash between them, and `parent_id` is where the top level goes: the organisation's root
+or another OU.
+
+```hcl
+organizational_units = {
+  "Security"                 = {}
+  "Workloads"                = {}
+  "Workloads/Production"     = {}
+  "Workloads/Non production" = {}
+}
+```
+
+Every OU is listed, parents included, so each can have tags of its own. The module refuses a path
+whose parent is missing, and a path of more than five names: AWS allows five levels of OUs under
+the root. A name is unique under its parent and cannot hold a slash here.
 
 | Output | Use |
 |--------|-----|
-| `ids["<name>"]` | `parent_id` of the next level down, or the target of a policy |
+| `ids["Workloads/Production"]` | the target of a policy, or the parent of an account |
 | `arns`, `organizational_units`, `parent_id` | the OUs themselves |
 
-AWS allows five levels of OUs under the root, and a name is unique under its parent. An OU with
-accounts or other OUs in it cannot be deleted: move them out first. OUs cost nothing.
-
+An OU with accounts or other OUs in it cannot be deleted: move them out first. OUs cost nothing.
 The account that runs this must be the organisation's management account.
 
 ## Azure equivalent
@@ -63,22 +74,23 @@ module "ou" {
   tags      = module.tags.tags
 
   organizational_units = {
-    "Workloads" = {}
-    "Security"  = {}
+    "Security"                 = {}
+    "Workloads"                = {}
+    "Workloads/Production"     = { tags = { Environment = "Prd" } }
+    "Workloads/Non production" = { tags = { Environment = "Dev" } }
   }
 }
 
-# A level deeper: the parent is an OU of the first call.
-module "ou_workloads" {
-  source  = "libre-devops/organizational-unit/aws"
+# A policy on everything under Workloads.
+module "policy" {
+  source  = "libre-devops/organizations-policy/aws"
   version = "~> 6.0"
 
-  parent_id = module.ou.ids["Workloads"]
-  tags      = module.tags.tags
-
-  organizational_units = {
-    "Production"     = {}
-    "Non production" = {}
+  policies = {
+    "scp-ldo-prd-guardrails" = {
+      guardrails = {}
+      targets    = { workloads = module.ou.ids["Workloads"] }
+    }
   }
 }
 ```
@@ -103,8 +115,8 @@ module "ou" {
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - one OU under the root.
-- [`examples/complete`](./examples/complete) - an OU under the root with two more inside it, and
-  tags.
+- [`examples/complete`](./examples/complete) - an OU under the root with two more inside it, in one
+  call, with tags.
 
 ## Developing
 
@@ -164,22 +176,26 @@ No modules.
 
 | Name | Type |
 | ---- | ---- |
-| [aws_organizations_organizational_unit.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_organizational_unit) | resource |
+| [aws_organizations_organizational_unit.level_1](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_organizational_unit) | resource |
+| [aws_organizations_organizational_unit.level_2](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_organizational_unit) | resource |
+| [aws_organizations_organizational_unit.level_3](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_organizational_unit) | resource |
+| [aws_organizations_organizational_unit.level_4](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_organizational_unit) | resource |
+| [aws_organizations_organizational_unit.level_5](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_organizational_unit) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_organizational_units"></a> [organizational\_units](#input\_organizational\_units) | Organizational units (OUs) to create under parent\_id, keyed by name. A name is 1 to 128<br/>characters and is unique under its parent.<br/><br/>An OU holds accounts and other OUs, and a policy attached to it applies to everything below it.<br/>AWS allows five levels of OUs under the root. For a deeper level, call the module again with<br/>parent\_id = module.<this call>.ids["<name>"].<br/><br/>tags are added to the module's tags. | <pre>map(object({<br/>    tags = optional(map(string), {})<br/>  }))</pre> | `{}` | no |
-| <a name="input_parent_id"></a> [parent\_id](#input\_parent\_id) | Id of the parent of every OU in this call: the organisation's root (r-...) or another OU (ou-...). | `string` | n/a | yes |
+| <a name="input_organizational_units"></a> [organizational\_units](#input\_organizational\_units) | Organizational units (OUs) to create under parent\_id, keyed by path. A path is the names from<br/>the top down with a slash between them:<br/><br/>  "Workloads"                 an OU under parent\_id<br/>  "Workloads/Production"      an OU inside it<br/><br/>Every OU is listed, parents included, so that each can have tags of its own: a path whose<br/>parent is missing is refused. A name is 1 to 128 characters, is unique under its parent and<br/>cannot hold a slash here. AWS allows five levels of OUs under the root, so a path has five<br/>names at most.<br/><br/>An OU holds accounts and other OUs, and a policy attached to it applies to everything below it.<br/><br/>tags are added to the module's tags. | <pre>map(object({<br/>    tags = optional(map(string), {})<br/>  }))</pre> | `{}` | no |
+| <a name="input_parent_id"></a> [parent\_id](#input\_parent\_id) | Id of the parent of the top level of OUs: the organisation's root (r-...) or another OU (ou-...). Under another OU there is less room: the five levels count from the root. | `string` | n/a | yes |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags to apply to every organizational unit. | `map(string)` | `{}` | no |
 
 ## Outputs
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_arns"></a> [arns](#output\_arns) | Map of organizational unit name to its ARN. |
-| <a name="output_ids"></a> [ids](#output\_ids) | Map of organizational unit name to its id. Pass one as parent\_id to nest a level deeper, or as a target to attach a policy. |
-| <a name="output_organizational_units"></a> [organizational\_units](#output\_organizational\_units) | Map of organizational unit name to what was built. The accounts in a unit are left out: they carry names and email addresses. |
-| <a name="output_parent_id"></a> [parent\_id](#output\_parent\_id) | Id of the parent the organizational units are under. |
+| <a name="output_arns"></a> [arns](#output\_arns) | Map of organizational unit path to its ARN. |
+| <a name="output_ids"></a> [ids](#output\_ids) | Map of organizational unit path to its id: the target of a policy, or the parent of an account. |
+| <a name="output_organizational_units"></a> [organizational\_units](#output\_organizational\_units) | Map of organizational unit path to what was built. The accounts in a unit are left out: they carry names and email addresses. |
+| <a name="output_parent_id"></a> [parent\_id](#output\_parent\_id) | Id of the parent the top level of organizational units is under. |
 <!-- END_TF_DOCS -->

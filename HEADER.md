@@ -14,7 +14,7 @@
 
 # Terraform AWS Organizational Unit
 
-AWS Organizations organizational units keyed by name, under the root or under another unit.
+A whole tree of AWS Organizations organizational units in one call, keyed by path.
 
 [![CI](https://github.com/libre-devops/terraform-aws-organizational-unit/actions/workflows/ci.yml/badge.svg)](https://github.com/libre-devops/terraform-aws-organizational-unit/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/libre-devops/terraform-aws-organizational-unit?sort=semver&label=release)](https://github.com/libre-devops/terraform-aws-organizational-unit/releases/latest)
@@ -29,18 +29,29 @@ An organizational unit (OU) groups the accounts of an organisation. An account s
 in the root, and a policy attached to an OU applies to every account and OU below it, which is what
 OUs are for.
 
-One call makes the OUs of one parent. `parent_id` is the organisation's root or another OU, and the
-key of the `organizational_units` map is the OU's name. To nest a level deeper, call the module again
-with an id of the first call:
+One call builds the tree. The key of `organizational_units` is the OU's path, the names from the top
+down with a slash between them, and `parent_id` is where the top level goes: the organisation's root
+or another OU.
+
+```hcl
+organizational_units = {
+  "Security"                 = {}
+  "Workloads"                = {}
+  "Workloads/Production"     = {}
+  "Workloads/Non production" = {}
+}
+```
+
+Every OU is listed, parents included, so each can have tags of its own. The module refuses a path
+whose parent is missing, and a path of more than five names: AWS allows five levels of OUs under
+the root. A name is unique under its parent and cannot hold a slash here.
 
 | Output | Use |
 |--------|-----|
-| `ids["<name>"]` | `parent_id` of the next level down, or the target of a policy |
+| `ids["Workloads/Production"]` | the target of a policy, or the parent of an account |
 | `arns`, `organizational_units`, `parent_id` | the OUs themselves |
 
-AWS allows five levels of OUs under the root, and a name is unique under its parent. An OU with
-accounts or other OUs in it cannot be deleted: move them out first. OUs cost nothing.
-
+An OU with accounts or other OUs in it cannot be deleted: move them out first. OUs cost nothing.
 The account that runs this must be the organisation's management account.
 
 ## Azure equivalent
@@ -63,22 +74,23 @@ module "ou" {
   tags      = module.tags.tags
 
   organizational_units = {
-    "Workloads" = {}
-    "Security"  = {}
+    "Security"                 = {}
+    "Workloads"                = {}
+    "Workloads/Production"     = { tags = { Environment = "Prd" } }
+    "Workloads/Non production" = { tags = { Environment = "Dev" } }
   }
 }
 
-# A level deeper: the parent is an OU of the first call.
-module "ou_workloads" {
-  source  = "libre-devops/organizational-unit/aws"
+# A policy on everything under Workloads.
+module "policy" {
+  source  = "libre-devops/organizations-policy/aws"
   version = "~> 6.0"
 
-  parent_id = module.ou.ids["Workloads"]
-  tags      = module.tags.tags
-
-  organizational_units = {
-    "Production"     = {}
-    "Non production" = {}
+  policies = {
+    "scp-ldo-prd-guardrails" = {
+      guardrails = {}
+      targets    = { workloads = module.ou.ids["Workloads"] }
+    }
   }
 }
 ```
@@ -103,8 +115,8 @@ module "ou" {
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - one OU under the root.
-- [`examples/complete`](./examples/complete) - an OU under the root with two more inside it, and
-  tags.
+- [`examples/complete`](./examples/complete) - an OU under the root with two more inside it, in one
+  call, with tags.
 
 ## Developing
 

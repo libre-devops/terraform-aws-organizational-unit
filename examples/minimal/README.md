@@ -82,5 +82,5 @@ module "ou" {
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_ids"></a> [ids](#output\_ids) | Map of organizational unit name to id. |
+| <a name="output_ids"></a> [ids](#output\_ids) | Map of organizational unit path to id. |
 <!-- END_TF_DOCS -->

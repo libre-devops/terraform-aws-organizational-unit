@@ -14,9 +14,9 @@
 
 # Complete example
 
-An organizational unit under the organisation's root with two more inside it, and tags. The
-environment comes from the Terraform workspace (`terraform.workspace`), not a variable. Run it with
-`just e2e complete`, which applies the stack then always destroys it.
+An organizational unit under the organisation's root with two more inside it, built in one call,
+with tags. The environment comes from the Terraform workspace (`terraform.workspace`), not a
+variable. Run it with `just e2e complete`, which applies the stack then always destroys it.
 
 It needs the management account of an organisation.
 
@@ -51,8 +51,8 @@ module "tags" {
   }
 }
 
-# Complete call: one unit under the organisation's root, then two more inside it. One call makes
-# the units of one parent, so a level deeper is a second call that takes an id of the first.
+# Complete call: one unit under the organisation's root with two more inside it, in one call. Every
+# unit is listed by its path, and gets the module's tags plus its own.
 module "ou" {
   source = "../../"
 
@@ -60,21 +60,9 @@ module "ou" {
   tags      = module.tags.tags
 
   organizational_units = {
-    (local.ou_name) = {
-      tags = { Purpose = "Workloads" }
-    }
-  }
-}
-
-module "ou_environments" {
-  source = "../../"
-
-  parent_id = module.ou.ids[local.ou_name]
-  tags      = module.tags.tags
-
-  organizational_units = {
-    "Production"     = { tags = { Environment = "Prd" } }
-    "Non production" = { tags = { Environment = "Dev" } }
+    (local.ou_name)                   = { tags = { Purpose = "Workloads" } }
+    "${local.ou_name}/Production"     = { tags = { Environment = "Prd" } }
+    "${local.ou_name}/Non production" = { tags = { Environment = "Dev" } }
   }
 }
 ```
@@ -97,7 +85,6 @@ module "ou_environments" {
 | Name | Source | Version |
 | ---- | ------ | ------- |
 | <a name="module_ou"></a> [ou](#module\_ou) | ../../ | n/a |
-| <a name="module_ou_environments"></a> [ou\_environments](#module\_ou\_environments) | ../../ | n/a |
 | <a name="module_tags"></a> [tags](#module\_tags) | libre-devops/tags/aws | ~> 6.0 |
 
 ## Resources
@@ -120,7 +107,6 @@ module "ou_environments" {
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_environment_ids"></a> [environment\_ids](#output\_environment\_ids) | Map of name to id for the units inside the first one. |
-| <a name="output_ids"></a> [ids](#output\_ids) | Map of organizational unit name to id. |
-| <a name="output_organizational_units"></a> [organizational\_units](#output\_organizational\_units) | Map of organizational unit name to what was built. |
+| <a name="output_ids"></a> [ids](#output\_ids) | Map of organizational unit path to id. |
+| <a name="output_organizational_units"></a> [organizational\_units](#output\_organizational\_units) | Map of organizational unit path to what was built. |
 <!-- END_TF_DOCS -->

@@ -23,8 +23,8 @@ module "tags" {
   }
 }
 
-# Complete call: one unit under the organisation's root, then two more inside it. One call makes
-# the units of one parent, so a level deeper is a second call that takes an id of the first.
+# Complete call: one unit under the organisation's root with two more inside it, in one call. Every
+# unit is listed by its path, and gets the module's tags plus its own.
 module "ou" {
   source = "../../"
 
@@ -32,20 +32,8 @@ module "ou" {
   tags      = module.tags.tags
 
   organizational_units = {
-    (local.ou_name) = {
-      tags = { Purpose = "Workloads" }
-    }
-  }
-}
-
-module "ou_environments" {
-  source = "../../"
-
-  parent_id = module.ou.ids[local.ou_name]
-  tags      = module.tags.tags
-
-  organizational_units = {
-    "Production"     = { tags = { Environment = "Prd" } }
-    "Non production" = { tags = { Environment = "Dev" } }
+    (local.ou_name)                   = { tags = { Purpose = "Workloads" } }
+    "${local.ou_name}/Production"     = { tags = { Environment = "Prd" } }
+    "${local.ou_name}/Non production" = { tags = { Environment = "Dev" } }
   }
 }

@@ -14,9 +14,9 @@
 
 # Complete example
 
-An organizational unit under the organisation's root with two more inside it, and tags. The
-environment comes from the Terraform workspace (`terraform.workspace`), not a variable. Run it with
-`just e2e complete`, which applies the stack then always destroys it.
+An organizational unit under the organisation's root with two more inside it, built in one call,
+with tags. The environment comes from the Terraform workspace (`terraform.workspace`), not a
+variable. Run it with `just e2e complete`, which applies the stack then always destroys it.
 
 It needs the management account of an organisation.
 
